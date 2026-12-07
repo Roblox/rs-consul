@@ -154,10 +154,24 @@ pub struct Consul {
 
 fn https_connector() -> hyper_rustls::HttpsConnector<HttpConnector> {
     hyper_rustls::HttpsConnectorBuilder::new()
-        .with_webpki_roots()
+        .with_provider_and_webpki_roots(rustls::crypto::aws_lc_rs::default_provider())
+        .expect("aws-lc-rs default crypto provider supports safe default TLS versions")
         .https_or_http()
         .enable_http1()
         .build()
+}
+
+fn ureq_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .unversioned_rustls_crypto_provider(std::sync::Arc::new(
+                    rustls::crypto::aws_lc_rs::default_provider(),
+                ))
+                .build(),
+        )
+        .build()
+        .into()
 }
 
 /// This struct defines a builder for the consul client
@@ -326,7 +340,8 @@ impl Consul {
             None,
             self.metrics_tx.clone(),
         );
-        let result = ureq::put(&url)
+        let result = ureq_agent()
+            .put(&url)
             .header(
                 "X-Consul-Token",
                 &self.config.token.clone().unwrap_or_default(),
@@ -830,5 +845,23 @@ mod tests {
         let (host, port) = Consul::parse_host_port_from_service_node_response(sn);
         assert_eq!(service.port, port);
         assert_eq!(node.address, host);
+    }
+
+    #[test]
+    fn test_tls_clients_use_explicit_crypto_provider() {
+        let _consul = Consul::new(Config::default());
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let _ = listener.accept();
+        });
+
+        let err = ureq_agent()
+            .put(&format!("https://{addr}/v1/kv/test"))
+            .send(&[])
+            .unwrap_err();
+        assert!(!matches!(err, ureq::Error::Tls(_)));
+        handle.join().unwrap();
     }
 }
