@@ -13,7 +13,7 @@ Simply include the rs-consul in your Cargo dependencies.
 
 ```toml
 [dependencies]
-rs-consul = "0.14.0"
+rs-consul = "0.16.0"
 ```
 
 ## Usage
