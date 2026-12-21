@@ -612,7 +612,10 @@ impl Consul {
         ));
 
         if !request.separator.is_empty() {
-            url.push_str(&format!("&separator={}", request.separator));
+            url.push_str(&format!(
+                "&separator={}",
+                utils::encode_query_value(request.separator)
+            ));
         }
         if request.consistency == ConsistencyMode::Consistent {
             url.push_str("&consistent");
@@ -646,10 +649,10 @@ impl Consul {
         ));
         url.push_str(&format!("?passing={}", request.passing));
         if let Some(near) = request.near {
-            url.push_str(&format!("&near={}", near));
+            url.push_str(&format!("&near={}", utils::encode_query_value(near)));
         }
         if let Some(filter) = request.filter {
-            url.push_str(&format!("&filter={}", filter));
+            url.push_str(&format!("&filter={}", utils::encode_query_value(filter)));
         }
         utils::add_query_option_params(&mut url, query_opts, '&');
         req.uri(url)
@@ -667,19 +670,19 @@ impl Consul {
         let mut added_query_param = false;
         if let Some(near) = request.near {
             url = utils::add_query_param_separator(url, added_query_param);
-            url.push_str(&format!("near={}", near));
+            url.push_str(&format!("near={}", utils::encode_query_value(near)));
             added_query_param = true;
         }
         if let Some(filter) = request.filter {
             url = utils::add_query_param_separator(url, added_query_param);
-            url.push_str(&format!("filter={}", filter));
+            url.push_str(&format!("filter={}", utils::encode_query_value(filter)));
             added_query_param = true;
         }
         if let Some(dc) = &query_opts.datacenter
             && !dc.is_empty()
         {
             url = utils::add_query_param_separator(url, added_query_param);
-            url.push_str(&format!("dc={}", dc));
+            url.push_str(&format!("dc={}", utils::encode_query_value(dc)));
         }
 
         req.uri(url)
@@ -845,6 +848,27 @@ mod tests {
         let (host, port) = Consul::parse_host_port_from_service_node_response(sn);
         assert_eq!(service.port, port);
         assert_eq!(node.address, host);
+    }
+
+    #[test]
+    fn test_filter_is_percent_encoded() {
+        let consul = Consul::new(Config {
+            address: "http://127.0.0.1:8500".to_string(),
+            ..Default::default()
+        });
+        let request = GetServiceNodesRequest {
+            service: "web",
+            filter: Some(r#"Service.Tags contains "a&b""#),
+            ..Default::default()
+        };
+        let req = consul
+            .build_get_service_nodes_req(request, &QueryOptions::default())
+            .body(())
+            .expect("filter with spaces and quotes must produce a valid URI");
+        assert_eq!(
+            req.uri().query(),
+            Some("passing=false&filter=Service.Tags%20contains%20%22a%26b%22")
+        );
     }
 
     #[test]
