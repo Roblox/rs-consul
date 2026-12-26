@@ -36,10 +36,10 @@ pub(crate) fn add_namespace_and_datacenter<'a>(
     datacenter: &'a str,
 ) -> String {
     if !namespace.is_empty() {
-        url.push_str(&format!("&ns={}", namespace));
+        add_query_param(&mut url, &format!("ns={}", namespace));
     }
     if !datacenter.is_empty() {
-        url.push_str(&format!("&dc={}", datacenter));
+        add_query_param(&mut url, &format!("dc={}", datacenter));
     }
 
     url
@@ -53,4 +53,10 @@ pub(crate) fn add_query_param_separator(mut url: String, already_added: bool) ->
     }
 
     url
+}
+
+/// Appends a query parameter, with `?` for the first one and `&` for the rest.
+pub(crate) fn add_query_param(url: &mut String, param: &str) {
+    url.push(if url.contains('?') { '&' } else { '?' });
+    url.push_str(param);
 }

@@ -392,17 +392,7 @@ impl Consul {
     /// [ConsulError](consul::ConsulError) describes all possible errors returned by this api.
     pub async fn delete_key(&self, request: DeleteKeyRequest<'_>) -> Result<bool> {
         let mut req = hyper::Request::builder().method(Method::DELETE);
-        let mut url = String::new();
-        url.push_str(&format!(
-            "{}/v1/kv/{}?recurse={}",
-            self.config.address, request.key, request.recurse
-        ));
-        if request.check_and_set != 0 {
-            url.push_str(&format!("&cas={}", request.check_and_set));
-        }
-
-        url = utils::add_namespace_and_datacenter(url, request.namespace, request.datacenter);
-        req = req.uri(url);
+        req = req.uri(self.build_delete_key_url(request));
         let (response_body, _index) = self
             .execute_request(
                 req,
@@ -772,6 +762,19 @@ impl Consul {
         }
     }
 
+    fn build_delete_key_url(&self, request: DeleteKeyRequest<'_>) -> String {
+        let mut url = format!("{}/v1/kv/{}", self.config.address, request.key);
+        // Consul only checks that `recurse` is present, so `recurse=false` would delete the whole prefix.
+        if request.recurse {
+            url.push_str("?recurse");
+        }
+        if request.check_and_set != 0 {
+            utils::add_query_param(&mut url, &format!("cas={}", request.check_and_set));
+        }
+
+        utils::add_namespace_and_datacenter(url, request.namespace, request.datacenter)
+    }
+
     fn build_create_or_update_url(&self, request: CreateOrUpdateKeyRequest<'_>) -> String {
         let mut url = String::new();
         url.push_str(&format!("{}/v1/kv/{}", self.config.address, request.key));
@@ -845,6 +848,49 @@ mod tests {
         let (host, port) = Consul::parse_host_port_from_service_node_response(sn);
         assert_eq!(service.port, port);
         assert_eq!(node.address, host);
+    }
+
+    fn test_client() -> Consul {
+        Consul::new(Config {
+            address: "http://localhost:8500".to_string(),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn test_delete_only_recurses_when_requested() {
+        let consul = test_client();
+        let delete = |recurse, check_and_set| {
+            consul.build_delete_key_url(DeleteKeyRequest {
+                key: "app/flag",
+                recurse,
+                check_and_set,
+                datacenter: "dc2",
+                ..Default::default()
+            })
+        };
+        let base = "http://localhost:8500/v1/kv/app/flag";
+        assert_eq!(delete(false, 0), format!("{base}?dc=dc2"));
+        assert_eq!(delete(false, 7), format!("{base}?cas=7&dc=dc2"));
+        assert_eq!(delete(true, 0), format!("{base}?recurse&dc=dc2"));
+    }
+
+    #[test]
+    fn test_write_sends_datacenter_as_query_param() {
+        let consul = test_client();
+        let url = |namespace, check_and_set| {
+            consul.build_create_or_update_url(CreateOrUpdateKeyRequest {
+                key: "app/flag",
+                namespace,
+                datacenter: "dc2",
+                check_and_set,
+                ..Default::default()
+            })
+        };
+        let base = "http://localhost:8500/v1/kv/app/flag";
+        assert_eq!(url("", None), format!("{base}?dc=dc2"));
+        assert_eq!(url("team", None), format!("{base}?ns=team&dc=dc2"));
+        assert_eq!(url("", Some(0)), format!("{base}?cas=0&dc=dc2"));
     }
 
     #[test]

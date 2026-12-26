@@ -366,6 +366,23 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn delete_key_keeps_other_keys_with_same_prefix() {
+        let consul = get_client();
+        let key = "test/consul/delete/user";
+        let neighbor = "test/consul/delete/users";
+        for key in [key, neighbor] {
+            let res = create_or_update_key_value(&consul, key, "value").await;
+            assert_expected_result_with_index(res);
+        }
+
+        assert_expected_result(delete_key(&consul, key).await);
+
+        let res = read_key(&consul, neighbor).await;
+        verify_single_value_matches(res, "value");
+        assert_expected_result(delete_key(&consul, neighbor).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn create_and_release_lock() {
         let consul = get_client();
         let key = "test/consul/lock";
