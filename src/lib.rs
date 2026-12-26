@@ -766,7 +766,7 @@ impl Consul {
         let mut url = format!("{}/v1/kv/{}", self.config.address, request.key);
         // Consul only checks that `recurse` is present, so `recurse=false` would delete the whole prefix.
         if request.recurse {
-            utils::add_query_param(&mut url, "recurse");
+            url.push_str("?recurse");
         }
         if request.check_and_set != 0 {
             utils::add_query_param(&mut url, &format!("cas={}", request.check_and_set));

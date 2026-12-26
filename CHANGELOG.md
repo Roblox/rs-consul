@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
-- `delete_key` no longer deletes every key that starts with the given key when `recurse` is `false`.
+- `delete_key` no longer deletes every key that starts with the given key when `recurse` is `false`. Set `recurse: true` to delete a whole prefix.
 - Key writes that set only a datacenter or a namespace now send it to Consul instead of making it part of the key.
 
 ## 0.16.0 - 2026-12-07
